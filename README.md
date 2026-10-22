@@ -1,12 +1,23 @@
 # knowledge-graph
 
-零依赖的知识条目**生命周期**与**纠错链**引擎。
+给个人知识库与企业数据治理提供底层的**「知识新陈代谢」**能力：内容按类型自动过期、
+被纠正的错误自动下架、每一次清理都可审计。零依赖，默认解耦。
 
-它只回答三个问题：
+## 核心机制：四类内容，四套生命周期
 
-1. 一条知识该留多久？——按内容类型匹配保留策略；
-2. 到期了怎么处理？——删除 / 归档 / 标记过时 / 保留，由策略决定；
-3. 被纠正了怎么追溯？——`superseded_by` / `corrects` 双向指针，链不因清理而断。
+| 类别 | 代码类型 | 保留规则 | 到期 / 事件动作 |
+| --- | --- | --- | --- |
+| 📰 NEWS 新闻 | `news` | 7 天 | 物理删除 |
+| 🔬 KNOWLEDGE 知识 | `science` | 永久 | 无 |
+| ⚠️ MISINFORMATION 错误信息 | `fake_science` | 直到被纠正 | 纠正后自动**下架**，保留可追溯 |
+| ✅ CORRECTION 纠错 | `supplement` | 永久 | 建立纠错链，触发错误信息下架 |
+
+> **为什么错误信息是「下架」而不是「删除」**：删掉被纠正的条目，等于删掉
+> 「它曾经错过、被谁改的」这条证据，纠错链会当场断掉。默认保留；确需物理清除时用
+> `purge()` 或 `delete(force=True)` 显式执行，并留审计。取舍见
+> [docs/DESIGN.md](docs/DESIGN.md)。
+
+## 30 秒
 
 ```python
 from knowledge_graph import Engine, JsonStore
@@ -23,6 +34,24 @@ engine.correction_chain("fake-001")  # {'item': ..., 'corrects': [], 'corrected_
 
 engine.cleanup()                     # 过期新闻被删除；纠错链原样保留
 ```
+
+## 生态与路线
+
+本包是生态的「核心引擎」，零依赖、完全解耦。围绕它规划了两个发行版：
+
+| 发行版 | 面向 | 状态 |
+| --- | --- | --- |
+| knowledge-graph-lite | 个人：开箱即用的命令行工具 | 规划中 |
+| knowledge-graph-server | 企业：REST API 服务 | 规划中 |
+
+- **Phase 1（已完成）**：数据模型、策略引擎（保留规则 × 清理动作 × 优先级）、
+  纠错链、审计日志、JSON 持久化、113 个测试。
+- **Phase 2（进行中）**：lite / server 两个发行版。
+- **Phase 3（规划）**：SQLite / Postgres 适配器、动态策略配置、多租户鉴权。
+
+> **命名待定**：代码里的 `science` / `fake_science` / `supplement` 与简介里的
+> KNOWLEDGE / MISINFORMATION / CORRECTION 尚未统一。等 lite / server 定型前再决定，
+> 避免改两次；届时会带旧名别名，保证旧数据与旧调用继续可用。
 
 ## 它不是什么
 

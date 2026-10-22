@@ -38,6 +38,8 @@
 
 ### 文档
 
+- README 顶部改为产品化简介：四类内容（NEWS / KNOWLEDGE / MISINFORMATION / CORRECTION）、
+  生态与路线图，并写明「错误信息下架而非删除」的取舍。
 - 新增 `README.md`、`docs/DESIGN.md`（设计取舍）、`docs/PROVENANCE.md`（来源与
   数字边界）、`docs/EVALUATION.md`（由脚本生成）。
 - v1 结构说明归档到 `docs/legacy/`；v1 源码保留在基线提交 `e542fb5`。
