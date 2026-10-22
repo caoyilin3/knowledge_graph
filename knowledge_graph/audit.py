@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from collections import deque
@@ -53,6 +54,9 @@ class AuditLog:
 
     # ---------- 写入 ----------
 
+    #: 这些键由 AuditLog 维护，附加字段不得覆盖。
+    RESERVED_KEYS = frozenset({"timestamp", "action", "item_id", "detail"})
+
     def log(self, action: str, item_id: str, detail: str = "", **extra: Any) -> dict[str, Any]:
         entry: dict[str, Any] = {
             "timestamp": utc_now().isoformat(),
@@ -61,11 +65,15 @@ class AuditLog:
             "detail": detail,
         }
         if extra:
+            conflicts = self.RESERVED_KEYS & extra.keys()
+            if conflicts:
+                logger.warning("审计附加字段与保留字段冲突，已忽略: %s", sorted(conflicts))
+                extra = {k: v for k, v in extra.items() if k not in conflicts}
             entry.update(extra)
         self._entries.append(entry)
         if self.sink is not None:
             self._append_to_sink(entry)
-        return entry
+        return copy.deepcopy(entry)
 
     def _append_to_sink(self, entry: dict[str, Any]) -> None:
         # 审计是旁路：盘满/权限问题不应让主流程失败，但必须留下告警日志。
@@ -80,7 +88,7 @@ class AuditLog:
     def get_history(
         self, item_id: str | None = None, action: str | None = None
     ) -> list[dict[str, Any]]:
-        entries = list(self._entries)
+        entries = [copy.deepcopy(e) for e in self._entries]
         if item_id is not None:
             entries = [e for e in entries if e["item_id"] == item_id]
         if action is not None:
@@ -107,7 +115,7 @@ class AuditLog:
 
     @property
     def entries(self) -> list[dict[str, Any]]:
-        return list(self._entries)
+        return [copy.deepcopy(e) for e in self._entries]
 
     def __len__(self) -> int:
         return len(self._entries)

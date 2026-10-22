@@ -6,7 +6,7 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import timedelta
 from pathlib import Path
 
@@ -45,6 +45,32 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn('"dry_run": true', output)
             self.assertIsNotNone(Engine(JsonStore(path)).get("news-001"))
+
+    def test_inspect_missing_file_reports_error(self):
+        missing = Path(tempfile.gettempdir()) / "kg-does-not-exist.json"
+        error = io.StringIO()
+        with redirect_stderr(error):
+            code = main(["inspect", str(missing)])
+        self.assertEqual(code, 1)
+        self.assertIn("文件不存在", error.getvalue())
+
+    def test_inspect_corrupt_file_reports_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"
+            path.write_text("{这不是 JSON", encoding="utf-8")
+            error = io.StringIO()
+            with redirect_stderr(error):
+                code = main(["inspect", str(path)])
+            self.assertEqual(code, 1)
+            self.assertIn("合法 JSON", error.getvalue())
+
+    def test_inspect_directory_reports_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            error = io.StringIO()
+            with redirect_stderr(error):
+                code = main(["inspect", tmp])
+            self.assertEqual(code, 1)
+            self.assertIn("目录", error.getvalue())
 
 
 if __name__ == "__main__":  # pragma: no cover

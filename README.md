@@ -106,7 +106,7 @@ book.register(
         priority=10,
     )
 )
-engine = Engine(store, policies=book)
+engine = Engine(JsonStore("data/kb.json"), policies=book)
 ```
 
 多条知识命中多个类别时，`PolicyBook.resolve()` 取 `priority` 最大者；同优先级按
@@ -155,8 +155,8 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 
 ## 质量
 
-- `python -m unittest discover -s tests`：113 个用例，覆盖模型 / 策略 / 存储 /
-  引擎 / 纠错链 / 清理；
+- `python -m unittest discover -s tests`：133 个用例，覆盖模型 / 策略 / 存储 /
+  审计 / 引擎 / 纠错链 / 清理；
 - `python bench/eval.py`：38 条合成场景的一致性评测，结果写入
   [docs/EVALUATION.md](docs/EVALUATION.md)。
 
@@ -176,6 +176,8 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 - 单进程写；没有文件锁，多进程并发写同一个 JSON 不安全；
 - 没有快照 / 版本历史，只有审计日志；
 - 时间统一按 UTC 存储，本地时区展示由调用方负责。
+
+安全边界、已做的防护和仍需调用方处理的限制，见 [docs/SECURITY.md](docs/SECURITY.md)。
 
 ## 开发
 

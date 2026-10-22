@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .engine import Engine
+from .errors import KnowledgeGraphError
 from .models import utc_now
 from .stores import JsonStore
 
@@ -66,15 +67,24 @@ def _demo() -> int:
     return 0
 
 
+def _load_store(path: str) -> JsonStore:
+    target = Path(path)
+    if not target.exists():
+        raise FileNotFoundError(f"文件不存在: {target}")
+    if target.is_dir():
+        raise IsADirectoryError(f"这是目录，不是数据文件: {target}")
+    return JsonStore(target)
+
+
 def _inspect(path: str) -> int:
-    store = JsonStore(path)
+    store = _load_store(path)
     engine = Engine(store)
     print(json.dumps(engine.stats(), ensure_ascii=False, indent=2))
     return 0
 
 
 def _cleanup(path: str, dry_run: bool) -> int:
-    store = JsonStore(path)
+    store = _load_store(path)
     engine = Engine(store)
     report = engine.cleanup(dry_run=dry_run)
     print(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
@@ -104,12 +114,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     command = args.command or "demo"
 
-    if command == "demo":
-        return _demo()
-    if command == "inspect":
-        return _inspect(args.path)
-    if command == "cleanup":
-        return _cleanup(args.path, args.dry_run)
+    try:
+        if command == "demo":
+            return _demo()
+        if command == "inspect":
+            return _inspect(args.path)
+        if command == "cleanup":
+            return _cleanup(args.path, args.dry_run)
+    except KnowledgeGraphError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 1
+
     parser.error(f"未知命令: {command}")
     return 2
 

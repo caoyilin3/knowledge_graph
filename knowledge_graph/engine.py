@@ -93,8 +93,22 @@ class Engine:
         ``corrects`` 指向一条 ``fake_science`` 条目时，会同步建立纠错链：
         被纠正的条目立即按策略处理（默认 ``deprecate``，保留可追溯）。
         """
-        if not overwrite and self.store.get(item_id) is not None:
-            raise ConflictError(f"条目已存在: {item_id}（需要覆盖请显式 overwrite=True）")
+        existing = self.store.get(item_id)
+        if existing is not None:
+            if not overwrite:
+                raise ConflictError(f"条目已存在: {item_id}（需要覆盖请显式 overwrite=True）")
+            # 覆盖一个仍在纠错链上的条目会把链拆成两半（反向指针悬空、旧关系丢失），
+            # 所以这里不做静默覆盖，要求调用方先显式拆链。
+            linked = (
+                existing.superseded_by
+                or existing.corrects
+                or any(other.corrects == item_id for other in self.store.list_all())
+            )
+            if linked:
+                raise ConflictError(
+                    f"{item_id} 参与纠错链，不能用 overwrite 覆盖；"
+                    "请先 restore() 或 delete(force=True) 拆链"
+                )
 
         category = require_text(content_type, "content_type", max_length=64)
         policy = self.policies.get(category)
@@ -173,6 +187,10 @@ class Engine:
             raise ValidationError("update() 至少需要一个字段")
 
         item = self._require(item_id)
+        if "content_type" in fields and item.superseded_by:
+            raise ConflictError(
+                f"{item_id} 已被 {item.superseded_by} 取代，不能修改类型；请先 restore()"
+            )
         # store 返回的是对象引用；中途任何校验失败都不能留下半改状态。
         snapshot = item.copy()
         changes: dict[str, str] = {}
@@ -529,6 +547,8 @@ class Engine:
         """执行策略动作。返回动作名（便于调用方分类统计）。"""
         action = Action.parse(policy.action)
         if action is Action.DELETE:
+            # 若还有条目声称纠正它，先断开反向指针，避免删除后留下悬空 corrects。
+            self._clear_inbound_corrects(item.id)
             self.store.delete(item.id)
             self.audit.log("delete", item.id, reason)
             return action.value
@@ -550,6 +570,15 @@ class Engine:
         fake.expire_at = self.policies.get(fake.content_type).retention.expire_at(fake.created_at)
         self.store.save(fake)
         self.audit.log("unsupersede", fake.id, reason)
+
+    def _clear_inbound_corrects(self, item_id: str) -> None:
+        for other in self.store.list_all():
+            if other.corrects != item_id:
+                continue
+            other.corrects = None
+            other.revision += 1
+            self.store.save(other)
+            self.audit.log("unlink", other.id, f"目标 {item_id} 被删除，清理 corrects")
 
 
 def _validated_tags(values: Any) -> list[str]:

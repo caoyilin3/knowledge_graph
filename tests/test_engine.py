@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import timedelta
 
-from knowledge_graph import ConflictError, NotFoundError, Status
+from knowledge_graph import ConflictError, NotFoundError, Status, ValidationError
 
 from _support import FIXED, EngineTestCase
 
@@ -31,6 +31,18 @@ class AddTests(EngineTestCase):
         )
         self.assertEqual(replaced.title, "新标题")
         self.assertEqual(self.engine.get("news-001").title, "新标题")
+
+    def test_overwrite_chain_participant_is_rejected(self):
+        self.add_fake_pair()
+        for item_id, content_type in (("fake-001", "fake_science"), ("sup-001", "supplement")):
+            with self.subTest(item_id=item_id), self.assertRaises(ConflictError):
+                self.engine.add(
+                    item_id, "t", "c", content_type, created_at=FIXED, overwrite=True
+                )
+
+    def test_metadata_must_be_serializable_at_add_time(self):
+        with self.assertRaises(ValidationError):
+            self.engine.add("misc-001", "t", "c", "news", metadata={"bad": object()})
 
     def test_unknown_content_type_gets_permanent_default(self):
         item = self.engine.add("misc-001", "t", "c", "misc", created_at=FIXED)
@@ -102,6 +114,11 @@ class UpdateTests(EngineTestCase):
         self.add_fake_pair()
         with self.assertRaises(ConflictError):
             self.engine.update("fake-001", status="active")
+
+    def test_cannot_change_type_when_superseded(self):
+        self.add_fake_pair()
+        with self.assertRaises(ConflictError):
+            self.engine.update("fake-001", content_type="news")
 
     def test_empty_update_rejected(self):
         self.add_news()

@@ -30,10 +30,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Iterable, Mapping
 
 from .errors import ValidationError
 from .models import as_utc

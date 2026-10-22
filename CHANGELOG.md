@@ -4,9 +4,18 @@
 
 ### 修复
 
-- **纠错条目被误删**：`cleanup()` 原先先 `if status != active: continue`，导致
-  「删除已被取代条目」的分支永远不可达，计数恒为 0；现在被取代的条目走
-  `deprecate` 保留，纠错链完整可查。
+- **overwrite 会拆断纠错链**：覆盖一个仍在链上的条目会让反向指针悬空；现在直接
+  拒绝，要求先 `restore()` / `delete(force=True)`。
+- **metadata 不可序列化时在落盘才炸**：现在在构造时校验（键必须是字符串、值必须
+  可 JSON 序列化），存储层同时把 `TypeError` 包成 `StoreError`，失败不留半文件。
+- **schema_version 非法时抛裸 `ValueError`**：现在统一为 `StoreError`。
+- **审计记录可被调用方改写**：`get_history()` / `entries` 改为返回深拷贝。
+- **审计保留字段可被附加字段覆盖**：现在忽略冲突字段并告警。
+- **CLI 遇到缺失 / 损坏文件直接抛 traceback**：现在打印一行错误并返回 1。
+- **策略删除条目时可能留下悬空 `corrects`**：删除前清理入向指针。
+- **已被取代的条目还能改类型**：现在拒绝，必须先 `restore()`。
+- **`cleanup()` 的「删取代」分支永远不可达**：被取代的条目改走 `deprecate` 保留，
+  纠错链完整可查（这是 v1 最严重的问题）。
 - **包无法导入**：`__init__.py` 使用 `from core import ...` 绝对导入，从仓库根目录
   `import knowledge_graph` 直接 `ModuleNotFoundError`；现在全部改为相对导入，
   并补齐 `pyproject.toml`。
@@ -26,7 +35,7 @@
 - `AuditLog` 支持 JSONL 旁路落盘；动作覆盖 create/update/delete/expire/archive/
   deprecate/supersede/unsupersede/purge。
 - 迁移脚本 `scripts/migrate_v1_pickle.py`，会补齐 v1 缺失的反向指针。
-- 113 个 unittest、38 条合成场景评测（`bench/eval.py`）。
+- 133 个 unittest、38 条合成场景评测（`bench/eval.py`）。
 
 ### 变更
 

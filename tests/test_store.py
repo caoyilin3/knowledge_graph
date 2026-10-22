@@ -100,6 +100,23 @@ class JsonStoreTests(unittest.TestCase):
         with self.assertRaises(StoreError):
             JsonStore(self.path)
 
+    def test_invalid_schema_version_type_is_rejected(self):
+        self.path.write_text(
+            json.dumps({"schema_version": "abc", "items": {}}), encoding="utf-8"
+        )
+        with self.assertRaises(StoreError):
+            JsonStore(self.path)
+
+    def test_non_serializable_metadata_does_not_write_partial_file(self):
+        store = JsonStore(self.path)
+        bad = item()
+        bad.metadata = {"bad": object()}
+        with self.assertRaises(StoreError):
+            store.save(bad)
+        self.assertFalse(self.path.exists(), "写入失败时不应留下半个文件")
+        leftovers = [p.name for p in self.path.parent.iterdir() if p.suffix == ".tmp"]
+        self.assertEqual(leftovers, [])
+
     def test_no_temp_files_left_after_write(self):
         store = JsonStore(self.path)
         for index in range(3):

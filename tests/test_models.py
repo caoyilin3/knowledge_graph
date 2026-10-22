@@ -61,6 +61,22 @@ class ContentItemTests(unittest.TestCase):
         item = make_item(tags=["a", "a", " ", "b"])
         self.assertEqual(item.tags, ["a", "b"])
 
+    def test_metadata_must_be_json_serializable(self):
+        with self.assertRaises(ValidationError):
+            make_item(metadata={"when": datetime(2026, 1, 1, tzinfo=timezone.utc)})
+
+    def test_metadata_keys_must_be_strings(self):
+        with self.assertRaises(ValidationError):
+            make_item(metadata={1: "x"})
+
+    def test_too_many_tags_rejected(self):
+        with self.assertRaises(ValidationError):
+            make_item(tags=[f"tag-{i}" for i in range(101)])
+
+    def test_too_long_tag_rejected(self):
+        with self.assertRaises(ValidationError):
+            make_item(tags=["x" * 101])
+
     def test_is_expired_boundary(self):
         moment = datetime(2026, 6, 1, tzinfo=timezone.utc)
         item = make_item(expire_at=moment)

@@ -65,10 +65,15 @@ class JsonStore(BaseStore):
 
         if isinstance(raw, dict) and "items" in raw:
             version = raw.get("schema_version")
-            if version is not None and int(version) > self.SCHEMA_VERSION:
-                raise StoreError(
-                    f"存储文件版本 {version} 高于当前支持的 {self.SCHEMA_VERSION}，请升级程序"
-                )
+            if version is not None:
+                try:
+                    version_number = int(version)
+                except (TypeError, ValueError) as exc:
+                    raise StoreError(f"schema_version 非法: {version!r}") from exc
+                if version_number > self.SCHEMA_VERSION:
+                    raise StoreError(
+                        f"存储文件版本 {version} 高于当前支持的 {self.SCHEMA_VERSION}，请升级程序"
+                    )
             items = raw["items"]
         else:
             # v1：顶层就是 {id: item}
@@ -113,14 +118,16 @@ class JsonStore(BaseStore):
             self.flush()
 
     def _persist(self) -> None:
-        payload = {
-            "schema_version": self.SCHEMA_VERSION,
-            "saved_at": utc_now().isoformat(),
-            "items": {item_id: item.to_dict() for item_id, item in sorted(self._data.items())},
-        }
-        parent = self.path.parent
         tmp_path: str | None = None
         try:
+            payload = {
+                "schema_version": self.SCHEMA_VERSION,
+                "saved_at": utc_now().isoformat(),
+                "items": {
+                    item_id: item.to_dict() for item_id, item in sorted(self._data.items())
+                },
+            }
+            parent = self.path.parent
             parent.mkdir(parents=True, exist_ok=True)
             fd, tmp_path = tempfile.mkstemp(
                 dir=str(parent), prefix=f".{self.path.name}.", suffix=".tmp"
@@ -134,6 +141,10 @@ class JsonStore(BaseStore):
             tmp_path = None
         except OSError as exc:
             raise StoreError(f"写入存储文件失败 {self.path}: {exc}") from exc
+        except (TypeError, ValueError) as exc:
+            raise StoreError(
+                f"内容无法序列化为 JSON（检查 metadata 等字段）: {exc}"
+            ) from exc
         finally:
             if tmp_path and os.path.exists(tmp_path):
                 try:

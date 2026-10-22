@@ -14,6 +14,7 @@ ISO 8601（如 ``2026-10-22T12:00:00+00:00``）。旧数据里的 naive 时间
 from __future__ import annotations
 
 import copy
+import json
 import re
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
@@ -26,6 +27,10 @@ from .errors import ValidationError
 CONTENT_TYPES: tuple[str, ...] = ("news", "science", "fake_science", "supplement")
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}$")
+
+#: 标签数量与单标签长度上限，避免一条内容把存储撑爆。
+_TAG_MAX_COUNT = 100
+_TAG_MAX_LENGTH = 100
 
 #: 旧版本用过的状态值，读取时自动映射。
 _STATUS_ALIASES = {"superseded": "deprecated"}
@@ -140,10 +145,16 @@ class ContentItem:
 
         self.tags = _clean_str_list(self.tags, "tags")
         self.related_ids = _clean_str_list(self.related_ids, "related_ids")
+        if len(self.tags) > _TAG_MAX_COUNT:
+            raise ValidationError(f"tags 最多 {_TAG_MAX_COUNT} 个")
+        too_long = [tag for tag in self.tags if len(tag) > _TAG_MAX_LENGTH]
+        if too_long:
+            raise ValidationError(f"单个 tag 最长 {_TAG_MAX_LENGTH} 字符: {too_long[0]!r}")
 
         if not isinstance(self.metadata, dict):
             raise ValidationError("metadata 必须是 dict")
         self.metadata = copy.deepcopy(self.metadata)
+        _validate_json_metadata(self.metadata)
 
         if self.superseded_by is not None:
             self.superseded_by = validate_id(self.superseded_by)
@@ -228,3 +239,14 @@ def _clean_str_list(values: Any, name: str) -> list[str]:
         if text and text not in cleaned:
             cleaned.append(text)
     return cleaned
+
+
+def _validate_json_metadata(metadata: dict[str, Any]) -> None:
+    """metadata 必须能原样写进 JSON，否则会在落盘时才炸。"""
+    for key in metadata:
+        if not isinstance(key, str):
+            raise ValidationError("metadata 的键必须是字符串")
+    try:
+        json.dumps(metadata, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"metadata 必须可 JSON 序列化: {exc}") from exc

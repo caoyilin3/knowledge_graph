@@ -94,6 +94,16 @@ class ReportTests(EngineTestCase):
         actions = [e["action"] for e in self.audit.get_history()]
         self.assertIn("delete", actions)
 
+    def test_cleanup_delete_clears_inbound_corrects(self):
+        # 正常 API 不会产生「news 被 supplement 纠正」，这里手工构造脏数据验证防御逻辑
+        self.add_news(days_old=9)
+        supplement = self.engine.add("sup-001", "t", "c", "supplement", created_at=FIXED)
+        supplement.corrects = "news-001"
+        self.store.save(supplement)
+        self.engine.cleanup(now=FIXED)
+        self.assertIsNone(self.store.get("sup-001").corrects)
+        self.assertEqual(self.engine.integrity()["dangling_corrects"], [])
+
 
 class ActionTests(unittest.TestCase):
     def test_archive_action_keeps_item_but_hides_it(self):
