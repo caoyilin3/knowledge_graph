@@ -1,6 +1,6 @@
 # knowledge-graph
 
-给个人知识库与企业数据治理提供底层的**「知识新陈代谢」**能力：内容按类型自动过期、
+给个人知识库提供底层的**「知识新陈代谢」**能力：内容按类型自动过期、
 被纠正的错误自动下架、每一次清理都可审计。零依赖，默认解耦。
 
 ## 核心机制：四类内容，四套生命周期
@@ -37,21 +37,24 @@ engine.cleanup()                     # 过期新闻被删除；纠错链原样�
 
 ## 生态与路线
 
-本包是生态的「核心引擎」，零依赖、完全解耦。围绕它规划了两个发行版：
+本包是 **knowledge-graph-lite** 的内核：零依赖、完全解耦，只做生命周期与纠错链。
 
 | 发行版 | 面向 | 状态 |
 | --- | --- | --- |
-| knowledge-graph-lite | 个人：开箱即用的命令行工具 | 规划中 |
-| knowledge-graph-server | 企业：REST API 服务 | 规划中 |
+| knowledge-graph-lite | 个人：开箱即用的命令行工具 | 进行中 |
+
+**企业版不在本仓库的路线内。** 未来如果做，会另起内核与技术栈——多租户、鉴权、
+并发写、分布式存储是另一个量级的问题，不复用本包。这个取舍是有意的：内核不背
+企业包袱，才能保持简单、可审计、可替换。
 
 - **Phase 1（已完成）**：数据模型、策略引擎（保留规则 × 清理动作 × 优先级）、
-  纠错链、审计日志、JSON 持久化、113 个测试。
-- **Phase 2（进行中）**：lite / server 两个发行版。
-- **Phase 3（规划）**：SQLite / Postgres 适配器、动态策略配置、多租户鉴权。
+  纠错链、审计日志、JSON 持久化、133 个测试。
+- **Phase 2（进行中）**：lite —— CLI、默认数据路径、导入导出已完成；剩打包与发布。
+- **Phase 3（可选，个人向）**：全文搜索、标签体系、备份 / 同步。
 
 > **命名待定**：代码里的 `science` / `fake_science` / `supplement` 与简介里的
-> KNOWLEDGE / MISINFORMATION / CORRECTION 尚未统一。等 lite / server 定型前再决定，
-> 避免改两次；届时会带旧名别名，保证旧数据与旧调用继续可用。
+> KNOWLEDGE / MISINFORMATION / CORRECTION 尚未统一。lite 发布前必须定下来——
+> 包名和命令名一旦发出去就很难改；届时会带旧名别名，保证旧数据继续可用。
 
 ## 它不是什么
 
@@ -61,6 +64,7 @@ engine.cleanup()                     # 过期新闻被删除；纠错链原样�
   AutoNewsAnalyzer 的职责，本仓库不包含这些能力。
 - **不自带调度**：`cleanup()` 由调用方触发（cron、请求、脚本都行）。库不会替你
   起后台线程——那会把生命周期语义藏进看不见的地方。
+- **不是企业服务端**：没有多租户、鉴权、并发写和水平扩展；这些不在本包范围内。
 
 ## 安装
 
@@ -74,6 +78,7 @@ python -m knowledge_graph demo
 
 ```bash
 pip install -e .
+kg --help
 knowledge-graph demo
 ```
 
@@ -145,7 +150,37 @@ engine.restore("fake-001")                              # 撤销取代，恢复 
 - 已被取代的条目再被取代会报 `ConflictError`，除非 `force=True`；
 - 删除纠错链上的条目默认被拒绝，`force=True` 会拆链并记审计。
 
-## 命令行
+## lite：个人命令行
+
+```bash
+kg init                                      # 建库：~/.knowledge-graph/kb.json
+kg add --type news --title "OpenAI 发布 GPT-5" --content "……"
+kg add --type fake_science --title "喝柠檬水能治癌" --id fake-001
+kg add --type supplement --title "辟谣：柠檬水不能治癌" --corrects fake-001
+
+kg list                                      # 默认只看 active
+kg list --all                                # 连已下架/归档/过期一起看
+kg show fake-001                             # 详情 + 纠错链
+kg search 柠檬
+kg update fake-001 --status deprecated
+kg cleanup --dry-run                         # 先预演
+kg stats
+```
+
+数据位置优先级：`--data` > 环境变量 `KG_DATA` > `~/.knowledge-graph/kb.json`。
+
+备份与迁移：
+
+```bash
+kg export backup.json                        # 导出全部条目
+kg import backup.json --restore              # 忠实还原（状态/过期时间/纠错指针）
+kg import seed.jsonl                         # 默认走策略重建，自动补算过期时间
+```
+
+`import` 默认按当前策略重建，适合手写 JSONL 批量入库；`--restore` 保留原状态，
+适合备份回滚。`purge` 不可逆，必须加 `--yes`（或先 `--dry-run`）。
+
+## 内核自带的调试命令
 
 ```bash
 python -m knowledge_graph demo                 # 临时目录跑完整流程
@@ -155,8 +190,8 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 
 ## 质量
 
-- `python -m unittest discover -s tests`：133 个用例，覆盖模型 / 策略 / 存储 /
-  审计 / 引擎 / 纠错链 / 清理；
+- `python -m unittest discover -s tests`：156 个用例，覆盖模型 / 策略 / 存储 /
+  审计 / 引擎 / 纠错链 / 清理 / lite CLI；
 - `python bench/eval.py`：38 条合成场景的一致性评测，结果写入
   [docs/EVALUATION.md](docs/EVALUATION.md)。
 
@@ -189,10 +224,11 @@ python bench/eval.py
 目录：
 
 ```
-knowledge_graph/        包本体（models / policy / stores / audit / engine）
+knowledge_graph/        内核（models / policy / stores / audit / engine）
+kg_lite/                个人版 CLI（只依赖内核公开 API）
 tests/                  标准库 unittest
 bench/                  合成场景 + 评测脚本
 scripts/                v1 pickle → v2 JSON 迁移
-docs/                   设计说明、来源说明、评测报告、归档
+docs/                   设计说明、安全边界、来源说明、评测报告、归档
 data/                   运行数据（仅 demo.json 入库）
 ```

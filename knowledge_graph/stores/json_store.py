@@ -107,7 +107,8 @@ class JsonStore(BaseStore):
         return removed
 
     def flush(self) -> bool:
-        if not self._dirty:
+        # 新库还没写过盘时也允许 flush：lite 的 `kg init` 靠它把空库落到文件。
+        if not self._dirty and self.path.exists():
             return True
         self._persist()
         return True

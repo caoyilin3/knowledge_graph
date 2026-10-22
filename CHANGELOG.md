@@ -27,6 +27,10 @@
 
 ### 新增
 
+- **lite 命令行**（`kg_lite/`，命令 `kg`）：init / add / list / show / search /
+  update / delete / cleanup / purge / stats / export / import；数据默认落在
+  `~/.knowledge-graph/kb.json`，支持 `--data`、`KG_DATA`、`--json`；
+  `import --restore` 忠实还原备份，默认导入按策略重建。
 - 保留策略四元组：`Retention`（fixed_days / permanent / until_superseded）+
   `Action`（delete / archive / deprecate / none）+ `Priority` + `can_be_superseded`。
 - 纠错链：`superseded_by` / `corrects` 双向指针，`correction_chain()`、
@@ -35,7 +39,7 @@
 - `AuditLog` 支持 JSONL 旁路落盘；动作覆盖 create/update/delete/expire/archive/
   deprecate/supersede/unsupersede/purge。
 - 迁移脚本 `scripts/migrate_v1_pickle.py`，会补齐 v1 缺失的反向指针。
-- 133 个 unittest、38 条合成场景评测（`bench/eval.py`）。
+- 156 个 unittest、38 条合成场景评测（`bench/eval.py`）。
 
 ### 变更
 
