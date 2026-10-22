@@ -27,6 +27,9 @@
 
 ### 新增
 
+- **lite 个人向功能**：多词搜索（默认 AND、`--any` 取 OR、按标题/标签/正文相关度排序）、
+  标签筛选（`list --tag`，支持 AND/OR）与 `tags` 统计、破坏性操作前自动备份并滚动保留、
+  手动 `backup` 命令。
 - **lite 命令行**（`kg_lite/`，命令 `kg`）：init / add / list / show / search /
   update / delete / cleanup / purge / stats / export / import；数据默认落在
   `~/.knowledge-graph/kb.json`，支持 `--data`、`KG_DATA`、`--json`；
@@ -39,7 +42,7 @@
 - `AuditLog` 支持 JSONL 旁路落盘；动作覆盖 create/update/delete/expire/archive/
   deprecate/supersede/unsupersede/purge。
 - 迁移脚本 `scripts/migrate_v1_pickle.py`，会补齐 v1 缺失的反向指针。
-- 156 个 unittest、38 条合成场景评测（`bench/eval.py`）。
+- 168 个 unittest、38 条合成场景评测（`bench/eval.py`）。
 
 ### 变更
 

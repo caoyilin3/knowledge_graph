@@ -242,6 +242,61 @@ class LiteCliTests(unittest.TestCase):
         self.assertIn("预演", out)
         self.assertFalse(Path(missing).exists())
 
+    # ---------------------------------------------------------------- 搜索/标签/备份
+
+    def test_search_multi_term_requires_all(self):
+        self.add("n1", content="量子计算取得突破")
+        self.add("n2", content="量子通信")
+        code, out, _ = self.run_kg("search", "量子 计算", "--json")
+        self.assertEqual([item["id"] for item in json.loads(out)], ["n1"])
+
+    def test_search_any_term(self):
+        self.add("n1", content="量子计算")
+        self.add("n2", content="量子通信")
+        code, out, _ = self.run_kg("search", "计算 通信", "--any", "--json")
+        self.assertEqual({item["id"] for item in json.loads(out)}, {"n1", "n2"})
+
+    def test_list_tag_filter(self):
+        self.add("a", tags="AI,模型")
+        self.add("b", tags="AI")
+        code, out, _ = self.run_kg("list", "--tag", "AI", "--json")
+        self.assertEqual({item["id"] for item in json.loads(out)}, {"a", "b"})
+
+        code, out, _ = self.run_kg("list", "--tag", "AI", "--tag", "模型", "--json")
+        self.assertEqual([item["id"] for item in json.loads(out)], ["a"])
+
+        code, out, _ = self.run_kg(
+            "list", "--tag", "AI", "--tag", "模型", "--any-tag", "--json"
+        )
+        self.assertEqual({item["id"] for item in json.loads(out)}, {"a", "b"})
+
+    def test_tags_command(self):
+        self.add("a", tags="AI,模型")
+        self.add("b", tags="AI")
+        code, out, _ = self.run_kg("tags", "--json")
+        self.assertEqual(json.loads(out), {"AI": 2, "模型": 1})
+
+    def test_auto_backup_before_delete(self):
+        self.add("n1")
+        code, _, err = self.run_kg("delete", "n1")
+        self.assertIn("已备份", err)
+        backups = list((Path(self.data).parent / "backups").glob("*.json"))
+        self.assertEqual(len(backups), 1)
+
+    def test_no_backup_flag(self):
+        self.add("n1")
+        code, _, err = self.run_kg("delete", "n1", "--no-backup")
+        self.assertNotIn("已备份", err)
+        self.assertFalse((Path(self.data).parent / "backups").exists())
+
+    def test_backup_rotation(self):
+        self.add("n1")
+        for _ in range(3):
+            code, _, err = self.run_kg("backup", "--keep", "2")
+            self.assertEqual(code, 0, err)
+        backups = list((Path(self.data).parent / "backups").glob("*.json"))
+        self.assertEqual(len(backups), 2)
+
     # ---------------------------------------------------------------- 错误处理
 
     def test_missing_data_file_reports_error(self):

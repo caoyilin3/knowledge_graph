@@ -29,6 +29,7 @@ from knowledge_graph import (
     utc_now,
 )
 
+from .backup import DEFAULT_KEEP, create_backup
 from .config import resolve_data_path
 from .render import ITEM_HEADERS, display_width, format_time, item_row, pad, table
 
@@ -72,6 +73,15 @@ def _handle_error(exc: Exception) -> int:
     return 1
 
 
+def _backup_before_write(args: argparse.Namespace, path: Path) -> None:
+    """破坏性操作前先留一份文件级快照；备份失败就中止，不冒丢数据的险。"""
+    if getattr(args, "no_backup", False) or not path.exists():
+        return
+    target = create_backup(path)
+    if target is not None:
+        print(f"已备份: {target}", file=sys.stderr)
+
+
 # --------------------------------------------------------------------------- 命令
 
 
@@ -106,7 +116,14 @@ def _cmd_add(args: argparse.Namespace) -> int:
 
 def _cmd_list(args: argparse.Namespace) -> int:
     _, engine = _open(args)
-    if args.all:
+    if args.tag:
+        items = engine.list_by_tags(
+            args.tag,
+            match_all=not args.any_tag,
+            include_hidden=args.all,
+            content_type=args.type,
+        )
+    elif args.all:
         items = engine.store.list_all()
         if args.type:
             items = [item for item in items if item.content_type == args.type]
@@ -171,7 +188,15 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 def _cmd_search(args: argparse.Namespace) -> int:
     _, engine = _open(args)
-    items = engine.search(args.keyword, include_hidden=args.all)
+    items = engine.search(
+        args.keyword,
+        include_hidden=args.all,
+        match="any" if args.any else "all",
+        ranked=True,
+    )
+    if args.tag:
+        wanted = {tag.lower() for tag in args.tag}
+        items = [item for item in items if wanted <= {tag.lower() for tag in item.tags}]
     total = len(items)
     shown = items[: args.limit] if args.limit and args.limit > 0 else items
     if args.json:
@@ -183,6 +208,28 @@ def _cmd_search(args: argparse.Namespace) -> int:
     print(table(ITEM_HEADERS, [item_row(item) for item in shown]))
     if len(shown) < total:
         print(f"\n共 {total} 条，仅显示前 {len(shown)} 条（用 --limit 调整）")
+    return 0
+
+
+def _cmd_tags(args: argparse.Namespace) -> int:
+    _, engine = _open(args)
+    counts = engine.tag_counts(include_hidden=args.all)
+    if args.json:
+        _print_json(counts)
+        return 0
+    if not counts:
+        print("（还没有标签）")
+        return 0
+    print(table(("标签", "数量"), [[tag, str(count)] for tag, count in counts.items()]))
+    return 0
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    path = resolve_data_path(args.data)
+    if not path.exists():
+        raise FileNotFoundError(f"数据文件不存在: {path}")
+    target = create_backup(path, keep=args.keep)
+    print(f"已备份: {target}")
     return 0
 
 
@@ -207,14 +254,17 @@ def _cmd_update(args: argparse.Namespace) -> int:
 
 
 def _cmd_delete(args: argparse.Namespace) -> int:
-    _, engine = _open(args)
+    path, engine = _open(args)
+    _backup_before_write(args, path)
     engine.delete(args.id, force=args.force)
     print(f"已删除 {args.id}")
     return 0
 
 
 def _cmd_cleanup(args: argparse.Namespace) -> int:
-    _, engine = _open(args)
+    path, engine = _open(args)
+    if not args.dry_run:
+        _backup_before_write(args, path)
     report = engine.cleanup(dry_run=args.dry_run)
     if args.json:
         _print_json(report.as_dict())
@@ -238,7 +288,9 @@ def _cmd_purge(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.yes:
         print("批量清除不可逆：确认请加 --yes（或先用 --dry-run 预演）", file=sys.stderr)
         return 2
-    _, engine = _open(args)
+    path, engine = _open(args)
+    if not args.dry_run:
+        _backup_before_write(args, path)
     victims = engine.purge(
         status=args.status,
         older_than_days=args.older_than,
@@ -351,6 +403,9 @@ def _cmd_import(args: argparse.Namespace) -> int:
         print(f"将导入 {len(records)} 条（预演，未写入）")
         return 0
 
+    if path.exists():
+        _backup_before_write(args, path)
+
     if args.restore:
         # 忠实还原：状态、过期时间、纠错指针一律照搬，适合备份回滚
         for record in records:
@@ -396,6 +451,12 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS, help="以 JSON 输出"
     )
+    common.add_argument(
+        "--no-backup",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="破坏性操作前不自动备份",
+    )
 
     parser = argparse.ArgumentParser(
         prog="kg",
@@ -407,6 +468,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="数据文件路径（默认 ~/.knowledge-graph/kb.json，可用 KG_DATA 覆盖）",
     )
     parser.add_argument("--json", action="store_true", help="以 JSON 输出")
+    parser.add_argument(
+        "--no-backup", action="store_true", help="破坏性操作前不自动备份"
+    )
     parser.add_argument(
         "--version", action="version", version=f"knowledge-graph-lite 0.1.0（内核 {core_version}）"
     )
@@ -430,6 +494,10 @@ def build_parser() -> argparse.ArgumentParser:
     listing = sub.add_parser("list", parents=[common], help="列出条目")
     listing.add_argument("--type", help="只看某个类型")
     listing.add_argument("--all", action="store_true", help="包含已下架 / 归档 / 过期")
+    listing.add_argument(
+        "--tag", action="append", metavar="TAG", help="按标签筛选，可重复（默认要求全部命中）"
+    )
+    listing.add_argument("--any-tag", action="store_true", help="标签命中任一即可")
     listing.add_argument("--limit", type=int, default=20, help="最多显示多少条（0 = 全部）")
     listing.set_defaults(func=_cmd_list)
 
@@ -438,10 +506,22 @@ def build_parser() -> argparse.ArgumentParser:
     show.set_defaults(func=_cmd_show)
 
     search = sub.add_parser("search", parents=[common], help="按关键词搜索")
-    search.add_argument("keyword", help="关键词")
+    search.add_argument("keyword", help="关键词，空格分隔多个词")
     search.add_argument("--all", action="store_true", help="包含已下架条目")
+    search.add_argument("--any", action="store_true", help="多个词命中任一即可（默认全部）")
+    search.add_argument("--tag", action="append", metavar="TAG", help="再按标签过滤，可重复")
     search.add_argument("--limit", type=int, default=20, help="最多显示多少条（0 = 全部）")
     search.set_defaults(func=_cmd_search)
+
+    tags = sub.add_parser("tags", parents=[common], help="列出标签及使用次数")
+    tags.add_argument("--all", action="store_true", help="包含已下架条目")
+    tags.set_defaults(func=_cmd_tags)
+
+    backup = sub.add_parser("backup", parents=[common], help="手动备份数据文件")
+    backup.add_argument(
+        "--keep", type=int, default=DEFAULT_KEEP, help="保留最近几份（0 = 全部保留）"
+    )
+    backup.set_defaults(func=_cmd_backup)
 
     update = sub.add_parser("update", parents=[common], help="修改条目")
     update.add_argument("id", help="条目 id")

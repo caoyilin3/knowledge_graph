@@ -160,6 +160,40 @@ class DeleteTests(EngineTestCase):
         self.assertIsNone(self.engine.get("sup-001").corrects)
 
 
+class SearchTests(EngineTestCase):
+    def test_ranks_title_match_above_content_match(self):
+        self.engine.add("content-hit", "一条新闻", "量子", "news", created_at=FIXED)
+        self.engine.add("title-hit", "量子计算", "正文", "news", created_at=FIXED)
+        ids = [item.id for item in self.engine.search("量子", ranked=True)]
+        self.assertEqual(ids[0], "title-hit")
+
+    def test_all_terms_required_by_default(self):
+        self.engine.add("both", "量子计算", "正文", "news", created_at=FIXED)
+        self.assertEqual([item.id for item in self.engine.search("量子 计算")], ["both"])
+        self.assertEqual(self.engine.search("量子 通信"), [])
+
+    def test_any_term_matches(self):
+        self.engine.add("q", "量子", "正文", "news", created_at=FIXED)
+        self.engine.add("c", "通信", "正文", "news", created_at=FIXED)
+        ids = {item.id for item in self.engine.search("量子 通信", match="any")}
+        self.assertEqual(ids, {"q", "c"})
+
+    def test_tag_filter_requires_all_by_default(self):
+        self.engine.add("a", "A", "x", "news", tags=["AI", "模型"], created_at=FIXED)
+        self.engine.add("b", "B", "x", "news", tags=["AI"], created_at=FIXED)
+        self.assertEqual({i.id for i in self.engine.list_by_tags(["AI"])}, {"a", "b"})
+        self.assertEqual([item.id for item in self.engine.list_by_tags(["AI", "模型"])], ["a"])
+        self.assertEqual(
+            {item.id for item in self.engine.list_by_tags(["AI", "模型"], match_all=False)},
+            {"a", "b"},
+        )
+
+    def test_tag_counts(self):
+        self.engine.add("a", "A", "x", "news", tags=["AI", "模型"], created_at=FIXED)
+        self.engine.add("b", "B", "x", "news", tags=["AI"], created_at=FIXED)
+        self.assertEqual(self.engine.tag_counts(), {"AI": 2, "模型": 1})
+
+
 class StatsTests(EngineTestCase):
     def test_stats_counts_statuses_and_types(self):
         self.add_news()

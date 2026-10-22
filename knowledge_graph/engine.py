@@ -161,20 +161,102 @@ class Engine:
             filters["status"] = Status.ACTIVE
         return sorted(self.store.query(**filters), key=lambda i: i.created_at, reverse=True)
 
-    def search(self, keyword: str, *, include_hidden: bool = False) -> list[ContentItem]:
-        """标题 / 正文 / 标签的包含匹配（不区分大小写）。"""
-        needle = require_text(keyword, "keyword", max_length=200).lower()
-        results = [
-            item
-            for item in self.store.list_all()
-            if (include_hidden or item.status is Status.ACTIVE)
-            and (
-                needle in item.title.lower()
-                or needle in item.content.lower()
-                or any(needle in tag.lower() for tag in item.tags)
-            )
-        ]
+    def search(
+        self,
+        keyword: str,
+        *,
+        include_hidden: bool = False,
+        match: str = "all",
+        ranked: bool = False,
+    ) -> list[ContentItem]:
+        """标题 / 正文 / 标签的匹配（不区分大小写）。
+
+        空白分隔的多个词默认要求**全部命中**（``match="all"``）；``match="any"``
+        表示命中任一即可。``ranked=True`` 时按相关度排序（标题 > 标签 > 正文），
+        否则按创建时间倒序。
+        """
+        phrase = require_text(keyword, "keyword", max_length=200).strip().lower()
+        terms = [term for term in phrase.split() if term]
+        if match not in ("all", "any"):
+            raise ValidationError("match 只能是 'all' 或 'any'")
+
+        scored: list[tuple[float, ContentItem]] = []
+        for item in self.store.list_all():
+            if not include_hidden and item.status is not Status.ACTIVE:
+                continue
+            score = self._match_score(item, phrase, terms, match)
+            if score is not None:
+                scored.append((score, item))
+
+        if ranked:
+            scored.sort(key=lambda pair: (-pair[0], -pair[1].created_at.timestamp()))
+        else:
+            scored.sort(key=lambda pair: pair[1].created_at, reverse=True)
+        return [item for _, item in scored]
+
+    @staticmethod
+    def _match_score(
+        item: ContentItem, phrase: str, terms: list[str], match: str
+    ) -> float | None:
+        title = item.title.lower()
+        content = item.content.lower()
+        tags = [tag.lower() for tag in item.tags]
+
+        scores: list[float] = []
+        for term in terms:
+            title_hit = term in title
+            tag_hit = any(term in tag for tag in tags)
+            content_hit = term in content
+            if not (title_hit or tag_hit or content_hit):
+                if match == "all":
+                    return None
+                scores.append(0.0)
+                continue
+            scores.append(5.0 * title_hit + 3.0 * tag_hit + 1.0 * content_hit)
+
+        if not any(scores):
+            return None
+        score = sum(scores)
+        if phrase and phrase in title:
+            score += 10.0
+        elif phrase and phrase in content:
+            score += 3.0
+        return score
+
+    def list_by_tags(
+        self,
+        tags: Iterable[str],
+        *,
+        match_all: bool = True,
+        include_hidden: bool = False,
+        content_type: str | None = None,
+    ) -> list[ContentItem]:
+        """按标签筛选。``match_all=False`` 时命中任一标签即可。"""
+        wanted = {str(tag).strip().lower() for tag in tags if str(tag).strip()}
+        if not wanted:
+            return []
+
+        results: list[ContentItem] = []
+        for item in self.store.list_all():
+            if not include_hidden and item.status is not Status.ACTIVE:
+                continue
+            if content_type is not None and item.content_type != content_type:
+                continue
+            item_tags = {tag.lower() for tag in item.tags}
+            hit = wanted <= item_tags if match_all else bool(wanted & item_tags)
+            if hit:
+                results.append(item)
         return sorted(results, key=lambda i: i.created_at, reverse=True)
+
+    def tag_counts(self, *, include_hidden: bool = False) -> dict[str, int]:
+        """标签使用次数，按次数倒序、同名按字母序。"""
+        counts: dict[str, int] = {}
+        for item in self.store.list_all():
+            if not include_hidden and item.status is not Status.ACTIVE:
+                continue
+            for tag in item.tags:
+                counts[tag] = counts.get(tag, 0) + 1
+        return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0].lower())))
 
     # ------------------------------------------------------------------ 更新
 

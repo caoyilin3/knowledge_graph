@@ -162,9 +162,14 @@ kg list                                      # 默认只看 active
 kg list --all                                # 连已下架/归档/过期一起看
 kg show fake-001                             # 详情 + 纠错链
 kg search 柠檬
+kg search "量子 计算"                        # 多词默认全部命中，按相关度排序
+kg search "量子 计算" --any                  # 命中任一即可
+kg list --tag AI --tag 模型                  # 标签筛选（默认 AND，--any-tag 改为 OR）
+kg tags                                      # 标签与使用次数
 kg update fake-001 --status deprecated
 kg cleanup --dry-run                         # 先预演
 kg stats
+kg backup                                    # 手动备份
 ```
 
 数据位置优先级：`--data` > 环境变量 `KG_DATA` > `~/.knowledge-graph/kb.json`。
@@ -180,6 +185,9 @@ kg import seed.jsonl                         # 默认走策略重建，自动补
 `import` 默认按当前策略重建，适合手写 JSONL 批量入库；`--restore` 保留原状态，
 适合备份回滚。`purge` 不可逆，必须加 `--yes`（或先 `--dry-run`）。
 
+破坏性操作（`delete` / `cleanup` / `purge` / `import`）执行前会自动备份到
+`<数据目录>/backups/`，默认保留 10 份；`--no-backup` 可关闭。
+
 ## 内核自带的调试命令
 
 ```bash
@@ -190,7 +198,7 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 
 ## 质量
 
-- `python -m unittest discover -s tests`：156 个用例，覆盖模型 / 策略 / 存储 /
+- `python -m unittest discover -s tests`：168 个用例，覆盖模型 / 策略 / 存储 /
   审计 / 引擎 / 纠错链 / 清理 / lite CLI；
 - `python bench/eval.py`：38 条合成场景的一致性评测，结果写入
   [docs/EVALUATION.md](docs/EVALUATION.md)。
@@ -207,8 +215,9 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 
 ## 已知局限
 
-- 查询与清理都是全量扫描，O(n)；条目量到十万级需要加索引（可替换 `BaseStore`）；
+- 查询、搜索与清理都是全量扫描，O(n)；条目量到十万级需要加索引（可替换 `BaseStore`）；
 - 单进程写；没有文件锁，多进程并发写同一个 JSON 不安全；
+- 自动备份与数据文件在同一目录，整盘损坏时会一起丢；重要数据请再复制到别处；
 - 没有快照 / 版本历史，只有审计日志；
 - 时间统一按 UTC 存储，本地时区展示由调用方负责。
 
