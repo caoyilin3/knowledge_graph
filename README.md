@@ -47,6 +47,9 @@ engine.cleanup()                     # 过期新闻被删除；纠错链原样�
 并发写、分布式存储是另一个量级的问题，不复用本包。这个取舍是有意的：内核不背
 企业包袱，才能保持简单、可审计、可替换。
 
+内核与 lite 目前放在同一个仓库，方便同步改动；`kg_lite` 只依赖内核公开 API，
+需要时可按目录拆成独立发行版。
+
 - **Phase 1（已完成）**：数据模型、策略引擎（保留规则 × 清理动作 × 优先级）、
   纠错链、审计日志、JSON 持久化、133 个测试。
 - **Phase 2（进行中）**：lite —— CLI、默认数据路径、导入导出已完成；剩打包与发布。
@@ -221,7 +224,7 @@ python -m knowledge_graph cleanup data/demo.json --dry-run
 - 没有快照 / 版本历史，只有审计日志；
 - 时间统一按 UTC 存储，本地时区展示由调用方负责。
 
-安全边界、已做的防护和仍需调用方处理的限制，见 [docs/SECURITY.md](docs/SECURITY.md)。
+安全边界、已做的防护和仍需调用方处理的限制，见 [SECURITY.md](SECURITY.md)。
 
 ## 开发
 
@@ -241,3 +244,13 @@ scripts/                v1 pickle → v2 JSON 迁移
 docs/                   设计说明、安全边界、来源说明、评测报告、归档
 data/                   运行数据（仅 demo.json 入库）
 ```
+
+## 参与贡献
+
+- 开发与测试约定：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 安全边界与漏洞报告：[SECURITY.md](SECURITY.md)
+- 许可证：[MIT](LICENSE)
+
+## 许可证
+
+MIT。内核与 lite 都允许商用、修改、再分发，保留版权声明即可。

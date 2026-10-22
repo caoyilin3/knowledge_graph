@@ -2,7 +2,7 @@
 
 ## 谱系
 
-本仓库是 **AutoNewsAnalyzer**（`D:\autonews_analyzer_full`）中「知识生命周期管理」
+本仓库是 **AutoNewsAnalyzer**（上游原型仓库）中「知识生命周期管理」
 这条线的独立重写，不是从那个仓库里抽取的模块。
 
 需要说清楚的是：上游仓库里的 `src/core/lifecycle.py` 是**进程生命周期**
@@ -52,7 +52,7 @@
 
 | 文件 | 现在的位置 | 说明 |
 | --- | --- | --- |
-| `knowledge_graph/core/*`、`stores/pickle_store.py`、`test_engine.py` | git 历史 `e542fb5` | v1 实现在基线提交里，可随时对照 |
+| `knowledge_graph/core/*`、`stores/pickle_store.py`、`test_engine.py` | git 历史（v1.0 基线提交） | v1 实现在基线提交里，可随时对照 |
 | `knowledge_graph/dcs/knowledge_graph项目结构.txt` | [docs/legacy/](legacy/) | 已归档，内容描述的是 v1 结构 |
 | `knowledge_graph/data/test.pkl` | `data/legacy/v1-test.pkl`（不入库） | 已迁移为 `data/demo.json`；pickle 不随仓库分发 |
 

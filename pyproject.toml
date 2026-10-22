@@ -8,9 +8,11 @@ version = "2.0.0"
 description = "零依赖的知识条目生命周期与纠错引擎"
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{ name = "knowledge_graph" }]
+authors = [{ name = "knowledge-graph contributors" }]
+license = { text = "MIT" }
 keywords = ["knowledge-base", "lifecycle", "retention-policy", "correction", "zero-dependency"]
 classifiers = [
+  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",

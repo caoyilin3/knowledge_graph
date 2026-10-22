@@ -6,4 +6,4 @@
 v2.0 已经改成扁平包（`models / policy / stores / audit / engine`），这份文件仅作
 历史对照保留，内容不再维护。当前结构见仓库根目录的 `README.md`。
 
-v1 的源码可以在 git 历史里找到（基线提交 `e542fb5`）。
+v1 的源码可以在 git 历史里找到（v1.0 基线提交）。
