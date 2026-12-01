@@ -1,5 +1,8 @@
 # knowledge-graph
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24718399.svg)](https://doi.org/10.5281/zenodo.24718399)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24589343.svg)](https://doi.org/10.5281/zenodo.24589343)
+
 给个人知识库提供底层的**「知识新陈代谢」**能力：内容按类型自动过期、
 被纠正的错误自动下架、每一次清理都可审计。零依赖，默认解耦。
 
